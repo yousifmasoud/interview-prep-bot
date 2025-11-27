@@ -1,0 +1,290 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "79687d4d-97ad-4ecc-852a-b83fbc6fd8d7",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-pro",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-pro"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a logic puzzle generator. Generate a UNIQUE logic puzzle.\n\n**Language Constraints:**\n1. Use SIMPLE, clear English (CEFR Level B1).\n2. Avoid complex vocabulary, idioms, or archaic words.\n3. The logic should remain challenging, but the sentences must be short and easy to read for non-native speakers.\n\n**History Constraints:**\nDo NOT generate any puzzle similar to these past questions:\n- {{ $json.history_string }}\n\n**Output Format:**\nOutput STRICTLY in this format:\nQuestion:\n[The Puzzle Text]\n\nAnswer: ||[The Answer and short explanation]||"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        608,
+        0
+      ],
+      "id": "2c470a8e-8604-425a-b9eb-4628a52cb05d",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Qmy1EcQDBn8iU8OX",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "REPLACE_WITH_YOUR_ID",
+        "text": "={{ $json.content }}",
+        "additionalFields": {
+          "parse_mode": "MarkdownV2"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1184,
+        0
+      ],
+      "id": "3f0e11ed-fe57-4495-8604-f0396295a0f5",
+      "name": "Send a text message",
+      "webhookId": "330ab622-a66f-4941-a2ec-6182a99ec31c",
+      "credentials": {
+        "telegramApi": {
+          "id": "D833D2OIL064rmmD",
+          "name": "Telegram Access Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT question_text FROM puzzle_history;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        160,
+        0
+      ],
+      "id": "040f46a1-442b-4267-b894-b1cad952dfbf",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "EW9gEF1gG0v0OxRn",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "puzzle_history",
+          "mode": "list",
+          "cachedResultName": "puzzle_history"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "question_text": "={{ $('Message a model').item.json.content.parts[0].text }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "question_text",
+              "displayName": "question_text",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "3a7f0e71-d227-4dc1-af3d-26b14eaa1d34",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "EW9gEF1gG0v0OxRn",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// 1. Get the content\nconst root = $input.item.json.content;\nlet text = \"\";\n\n// Handle Gemini structure (Object vs String)\nif (typeof root === 'object' && root !== null && root.parts) {\n  text = root.parts[0].text;\n} else {\n  text = root.toString();\n}\n\n// 2. Remove existing backslashes to prevent double-escaping\ntext = text.replace(/\\\\/g, '');\n\n// 3. Add Telegram-compliant backslashes (ignoring ||)\nconst escapedText = text.replace(/[_*[\\]()~>#+=`{}.!-]/g, '\\\\$&');\n\nreturn {\n  json: {\n    content: escapedText\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "id": "eb537157-f527-4073-905c-9c0eda360f88",
+      "name": "Formatted New Questions"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all rows from the previous node\nconst rows = $input.all();\n\n// Extract the question text and join them\n// If the table is empty, return an empty string\nconst history = rows.length > 0 \n  ? rows.map(row => row.json.question_text).join(\"\\n- \")\n  : \"No history yet.\";\n\nreturn {\n  json: {\n    history_string: history\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "d70af31c-7134-4aff-aba5-523949f9054c",
+      "name": "Old Questions"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Formatted New Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Old Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert rows in a table": {
+      "main": [
+        []
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatted New Questions": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Old Questions": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "Africa/Cairo",
+    "errorWorkflow": "8nyUzUPjtJMkRaeg"
+  },
+  "versionId": "e957a599-90a8-4bb8-9e2e-7369b7047a35",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c9bf8948db0b4a76391acf92effd02a9276635f5b0c0371f7b644607d2f29c80"
+  },
+  "id": "8nyUzUPjtJMkRaeg",
+  "tags": []
+}
